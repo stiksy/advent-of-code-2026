@@ -1,7 +1,8 @@
 //! Day 10: Icy Expanse.
 
+use crate::fast_hash::HashMap;
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, VecDeque};
+use std::collections::{BinaryHeap, VecDeque};
 
 const ROW_STEP: [isize; 4] = [-1, 1, 0, 0];
 const COL_STEP: [isize; 4] = [0, 0, -1, 1];
@@ -136,7 +137,7 @@ fn check_isolated_robots(moves: &[[u32; 4]], starts: &[u32]) {
 fn minimum_broadcasts(region: &Region) -> i64 {
     // The heap gives the lowest estimate first, then the most commands sent.
     let mut queue = BinaryHeap::new();
-    let mut best: HashMap<Vec<u32>, i32> = HashMap::new();
+    let mut best: HashMap<Vec<u32>, i32> = HashMap::default();
     queue.push((
         Reverse(remaining_moves(region, &region.starts)),
         0,

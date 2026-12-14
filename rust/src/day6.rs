@@ -1,7 +1,8 @@
 //! Day 6: Obscured Airfield.
 
+use crate::fast_hash::{HashMap, HashSet};
+use std::collections::VecDeque;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::text::to_int;
 
@@ -115,7 +116,7 @@ fn orient(
 }
 
 fn distances_from(wires: &Wires, start: i32) -> Distances {
-    let mut distances = HashMap::from([(start, 0)]);
+    let mut distances = HashMap::from_iter([(start, 0)]);
     let mut queue = VecDeque::from([start]);
     while let Some(light) = queue.pop_front() {
         let next_distance = distances[&light] + 1;
@@ -130,7 +131,7 @@ fn distances_from(wires: &Wires, start: i32) -> Distances {
 }
 
 fn parse_wires(manual: &[String]) -> Wires {
-    let mut wires = Wires::new();
+    let mut wires = Wires::default();
     for line in manual {
         let (light, targets) = line
             .split_once('-')

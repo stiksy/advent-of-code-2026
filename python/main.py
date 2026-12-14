@@ -5,6 +5,7 @@ Usage: main.py [inputs_dir] [iterations]
 With iterations, it runs the whole suite that many times and prints one line
 per part: label, answer, and the time of each run in nanoseconds.
 """
+import gc
 import sys
 import time
 from pathlib import Path
@@ -100,6 +101,10 @@ def benchmark(parts, iterations):
 
 
 def main():
+    # Reference counts release almost all memory.
+    # The cycle collector costs more time than it saves here.
+    gc.disable()
+
     default_inputs = Path(__file__).resolve().parent.parent / "inputs"
     inputs = Path(sys.argv[1]) if len(sys.argv) > 1 else default_inputs
     parts = build_parts(inputs)

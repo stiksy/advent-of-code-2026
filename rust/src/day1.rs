@@ -1,7 +1,7 @@
 //! Day 1: Dusty Shed.
 
+use crate::fast_hash::HashMap;
 use std::cmp::Reverse;
-use std::collections::HashMap;
 
 use crate::text::to_int;
 
@@ -14,7 +14,7 @@ pub fn multiply_three_least_common_ids(lines: &[String]) -> i64 {
 }
 
 fn multiply_three_ids(lines: &[String], most_common: bool) -> i64 {
-    let mut counts: HashMap<i64, u32> = HashMap::new();
+    let mut counts: HashMap<i64, u32> = HashMap::default();
     for line in lines {
         *counts.entry(to_int(line)).or_default() += 1;
     }

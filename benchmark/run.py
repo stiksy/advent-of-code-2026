@@ -6,6 +6,7 @@ Usage: python3 benchmark/run.py [--iterations N] [--startup-runs N]
 
 Each language runs alone, one after the other. The raw samples go to
 benchmark/results/, and benchmark/report.py makes benchmark/report.html.
+The Python implementation runs with the interpreter that runs this script.
 """
 import argparse
 import json
@@ -40,7 +41,7 @@ LANGUAGES = [
         "build": [("rust", [CARGO, "build", "--release", "--quiet"])],
         "run": ["rust/target/release/aoc", "inputs"],
         "version": [RUSTC, "--version"],
-        "flags": "cargo build --release (opt-level 3)",
+        "flags": "cargo build --release (opt-level 3, LTO, 1 codegen unit, panic = abort)",
     },
     {
         "id": "go",
@@ -48,7 +49,7 @@ LANGUAGES = [
         "build": [("go", ["go", "build", "-o", "build/aoc", "."])],
         "run": ["go/build/aoc", "inputs"],
         "version": ["go", "version"],
-        "flags": "go build (default optimizations)",
+        "flags": "go build (default optimizations), GC target 400% in main.go",
     },
     {
         "id": "java",
@@ -64,7 +65,7 @@ LANGUAGES = [
         "build": [],
         "run": [sys.executable, "python/main.py", "inputs"],
         "version": [sys.executable, "--version"],
-        "flags": "CPython, no options",
+        "flags": "CPython, cycle collector off in main.py",
     },
 ]
 

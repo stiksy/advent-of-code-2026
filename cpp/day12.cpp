@@ -5,6 +5,8 @@
 #include <queue>
 #include <stdexcept>
 #include <string_view>
+#include <memory>
+#include <memory_resource>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -84,12 +86,15 @@ public:
         }
 
         Doors doors;
-        std::unordered_set<Position, PositionHash> seen;
+        std::pmr::monotonic_buffer_resource seen_arena;
+        std::pmr::unordered_set<Position, PositionHash> seen(&seen_arena);
         for (const Position& start : boundary) {
             if (seen.contains(start)) {
                 continue;
             }
-            Distances first_distances = distances_from(start);
+            // Each search gets its own arena, which releases all its memory at once.
+            std::pmr::monotonic_buffer_resource first_arena;
+            Distances first_distances = distances_from(start, &first_arena);
             std::vector<Position> connected;
             for (const Position& position : boundary) {
                 if (first_distances.contains(position)) {
@@ -104,9 +109,10 @@ public:
             doors.openings.insert(doors.openings.end(), connected.begin(), connected.end());
             for (std::size_t i = 0; i + 1 < connected.size(); ++i) {
                 const Position& from = connected[i];
-                Distances other_distances;
+                std::pmr::monotonic_buffer_resource other_arena;
+                Distances other_distances(&other_arena);
                 if (from != start) {
-                    other_distances = distances_from(from);
+                    other_distances = distances_from(from, &other_arena);
                 }
                 const Distances& distances = from == start ? first_distances : other_distances;
                 for (std::size_t j = i + 1; j < connected.size(); ++j) {
@@ -123,12 +129,13 @@ private:
         std::int64_t steps;
     };
 
-    using Distances = std::unordered_map<Position, std::int64_t, PositionHash>;
+    using Distances = std::pmr::unordered_map<Position, std::int64_t, PositionHash>;
 
-    Distances distances_from(Position start) const {
-        Distances distances;
+    Distances distances_from(Position start, std::pmr::memory_resource* memory) const {
+        Distances distances(memory);
         auto later = [](const Move& a, const Move& b) { return a.steps > b.steps; };
-        std::priority_queue<Move, std::vector<Move>, decltype(later)> queue(later);
+        std::priority_queue<Move, std::pmr::vector<Move>, decltype(later)> queue(
+            later, std::pmr::vector<Move>(memory));
         queue.push({start, 0});
         distances[start] = 0;
         while (!queue.empty()) {
@@ -149,7 +156,10 @@ private:
         return distances;
     }
 
-    std::unordered_map<Position, std::vector<Move>, PositionHash> edges_;
+    // The arena owns the memory of the whole graph. It is declared first so that it outlives the edges.
+    std::unique_ptr<std::pmr::monotonic_buffer_resource> arena_ =
+        std::make_unique<std::pmr::monotonic_buffer_resource>();
+    std::pmr::unordered_map<Position, std::pmr::vector<Move>, PositionHash> edges_{arena_.get()};
 };
 
 Graph floor_graph(const Grid& floor) {

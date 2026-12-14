@@ -17,7 +17,28 @@ public class Day10 {
     private record Region(int[][] moves, List<Integer> starts, int[] shelterDistances) {
     }
 
-    private record SearchStep(List<Integer> positions, int commands, int estimate) {
+    private record SearchStep(State positions, int commands, int estimate) {
+    }
+
+    // Robot positions as a plain int array, so the search does not box every position.
+    private static final class State {
+        private final int[] cells;
+        private final int hash;
+
+        State(int[] cells) {
+            this.cells = cells;
+            this.hash = Arrays.hashCode(cells);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof State state && hash == state.hash && Arrays.equals(cells, state.cells);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
     }
 
     public long minimumMovesProduct(List<String> map) {
@@ -129,9 +150,10 @@ public class Day10 {
     private int minimumBroadcasts(Region region) {
         PriorityQueue<SearchStep> queue = new PriorityQueue<>(Comparator.comparingInt(SearchStep::estimate)
                 .thenComparing(Comparator.comparingInt(SearchStep::commands).reversed()));
-        Map<List<Integer>, Integer> best = new HashMap<>();
-        queue.add(new SearchStep(region.starts(), 0, remainingMoves(region, region.starts())));
-        best.put(region.starts(), 0);
+        Map<State, Integer> best = new HashMap<>();
+        State starts = new State(region.starts().stream().mapToInt(Integer::intValue).toArray());
+        queue.add(new SearchStep(starts, 0, remainingMoves(region, starts.cells)));
+        best.put(starts, 0);
 
         while (!queue.isEmpty()) {
             SearchStep step = queue.remove();
@@ -143,21 +165,23 @@ public class Day10 {
             }
 
             int commands = step.commands() + 1;
+            int[] positions = step.positions().cells;
             for (int direction = 0; direction < ROW_STEP.length; direction++) {
-                List<Integer> next = new ArrayList<>(step.positions().size());
-                for (int position : step.positions()) {
-                    next.add(region.moves()[position][direction]);
+                int[] moved = new int[positions.length];
+                for (int robot = 0; robot < positions.length; robot++) {
+                    moved[robot] = region.moves()[positions[robot]][direction];
                 }
+                State next = new State(moved);
                 if (commands < best.getOrDefault(next, Integer.MAX_VALUE)) {
                     best.put(next, commands);
-                    queue.add(new SearchStep(next, commands, commands + remainingMoves(region, next)));
+                    queue.add(new SearchStep(next, commands, commands + remainingMoves(region, moved)));
                 }
             }
         }
         throw new IllegalArgumentException("No broadcast sequence brings every robot to shelter");
     }
 
-    private int remainingMoves(Region region, List<Integer> positions) {
+    private int remainingMoves(Region region, int[] positions) {
         // Each broadcast can bring a robot at most one step closer to its nearest shelter.
         int farthest = 0;
         for (int position : positions) {

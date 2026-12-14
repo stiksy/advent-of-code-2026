@@ -1,6 +1,6 @@
 //! Day 7: Lava Flows.
 
-use std::collections::{HashMap, HashSet};
+use crate::fast_hash::{HashMap, HashSet};
 
 use crate::text::to_int;
 
@@ -26,18 +26,18 @@ pub fn shovel_position(instructions: &[String]) -> String {
     format_point(resolve(
         "SHOVEL",
         &rules,
-        &mut HashMap::new(),
-        &mut HashSet::new(),
+        &mut HashMap::default(),
+        &mut HashSet::default(),
     ))
 }
 
 pub fn buried_position(instructions: &[String]) -> String {
-    let mut pivots: HashMap<&str, Equation> = HashMap::new();
+    let mut pivots: HashMap<&str, Equation> = HashMap::default();
     for line in instructions {
         let (name, definition) = split_instruction(line);
         let rule = parse_rule(definition);
         let own_coefficient = if rule.references.len() == 2 { 2 } else { 1 };
-        let mut coefficients = Coefficients::from([(name, own_coefficient)]);
+        let mut coefficients = Coefficients::from_iter([(name, own_coefficient)]);
         for reference in &rule.references {
             add_coefficient(&mut coefficients, reference, -1);
         }
@@ -86,7 +86,7 @@ fn eliminate<'a>(equation: &Equation<'a>, pivot: &str, other: &Equation<'a>) -> 
     left_factor /= divisor;
     right_factor /= divisor;
 
-    let mut coefficients = Coefficients::new();
+    let mut coefficients = Coefficients::default();
     for (&name, &value) in &equation.coefficients {
         add_coefficient(&mut coefficients, name, value * left_factor);
     }
@@ -120,7 +120,7 @@ fn add_coefficient<'a>(coefficients: &mut Coefficients<'a>, name: &'a str, value
 }
 
 fn parse_rules(instructions: &[String]) -> Rules<'_> {
-    let mut rules = Rules::new();
+    let mut rules = Rules::default();
     for line in instructions {
         let (name, definition) = split_instruction(line);
         rules.entry(name).or_default().push(definition);

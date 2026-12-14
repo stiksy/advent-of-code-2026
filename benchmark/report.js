@@ -147,6 +147,13 @@
       iterations: data.meta.iterations.toLocaleString("en-US"),
       startupRuns: data.meta.startupRuns,
     };
+    if (data.baseline) {
+      const python = languages.find(language => language.id === "python");
+      values.baselineDate = new Date(data.baseline.generated).toLocaleDateString("en-GB", {dateStyle: "long"});
+      values.baselineIterations = data.baseline.iterations.toLocaleString("en-US");
+      values.pythonNow = python ? python.version : "";
+      values.pythonBefore = data.baseline.versions.python || "";
+    }
     for (const node of document.querySelectorAll("[data-fill]")) {
       node.textContent = values[node.dataset.fill];
     }
@@ -434,6 +441,79 @@
       }));
   }
 
+  function percentChange(before, after) {
+    const percent = 100 * (after / before - 1);
+    return `${percent < 0 ? "-" : "+"}${Math.abs(percent).toFixed(Math.abs(percent) < 9.95 ? 1 : 0)}%`;
+  }
+
+  // A change of less than 5% gets no color, because two runs of the same code can differ by that much.
+  function changeColor(before, after) {
+    const change = after / before - 1;
+    if (Math.abs(change) < 0.05) return "";
+    const share = Math.min(1, Math.abs(Math.log(after / before)) / Math.log(2));
+    return `background:hsla(${change < 0 ? 130 : 0},75%,45%,${(0.14 + 0.24 * share).toFixed(2)})`;
+  }
+
+  function renderImprovements() {
+    const previous = data.baseline;
+    const compared = previous
+      ? rankedBy(language => data.totals[language.id].median).filter(language => previous.totals[language.id]) : [];
+    if (compared.length === 0) return;
+    byId("improvements-section").hidden = false;
+    byId("improvements-link").hidden = false;
+    for (const cell of document.querySelectorAll("[data-language]")) {
+      const language = languages.find(candidate => candidate.id === cell.dataset.language);
+      if (language) cell.replaceChildren(swatch(language), language.name);
+    }
+
+    const width = 820, labelWidth = 84, textWidth = 300, rowHeight = 26, gap = 8;
+    const fractions = compared.map(language => data.totals[language.id].median / previous.totals[language.id].median);
+    const full = (width - labelWidth - textWidth) / Math.max(1, ...fractions);
+    const chart = svg("svg", {viewBox: `0 0 ${width} ${compared.length * (rowHeight + gap)}`, style: "max-width:820px"});
+    compared.forEach((language, index) => {
+      const before = previous.totals[language.id].median;
+      const after = data.totals[language.id].median;
+      const y = index * (rowHeight + gap);
+      chart.append(
+        svg("text", {x: labelWidth - 10, y: y + rowHeight / 2 + 4, "text-anchor": "end"}, language.name),
+        svg("rect", {x: labelWidth, y, width: full, height: rowHeight, rx: 3, fill: "currentColor", opacity: 0.16}),
+        svg("rect", {x: labelWidth, y: y + 5, width: Math.max(2, fractions[index] * full), height: rowHeight - 10, rx: 2,
+          fill: language.color}),
+        svg("text", {x: labelWidth + Math.max(1, ...fractions) * full + 8, y: y + rowHeight / 2 + 4},
+          `${time(before)} before, ${time(after)} now (${percentChange(before, after)})`));
+    });
+    byId("improvements-chart").append(chart);
+
+    fillTable("improvements-table",
+      ["Language", "Previous run, median", "This run, median", "Change", "Speed-up",
+        "New process, previous run", "New process, this run", "Change"],
+      compared.map(language => {
+        const before = previous.totals[language.id].median;
+        const after = data.totals[language.id].median;
+        const coldBefore = previous.startup[language.id].median;
+        const coldAfter = data.startup[language.id].median;
+        return {cells: [nameCell(language), time(before), time(after),
+          {content: percentChange(before, after), style: changeColor(before, after)}, ratio(before / after),
+          time(coldBefore), time(coldAfter),
+          {content: percentChange(coldBefore, coldAfter), style: changeColor(coldBefore, coldAfter)}]};
+      }));
+
+    const columns = languages.filter(language => previous.stats[language.id]);
+    fillTable("improvements-parts",
+      ["Part", ...columns.map(language => ({content: [swatch(language), language.name]}))],
+      parts.map((part, index) => ({
+        class: part.part === 1 ? "day-start" : "",
+        cells: [{content: part.label, title: part.title}, ...columns.map(language => {
+          const before = previous.stats[language.id][index].median;
+          const after = data.stats[language.id][index].median;
+          return {
+            content: [percentChange(before, after), html("small", {}, `${time(before)} → ${time(after)}`)],
+            style: changeColor(before, after),
+          };
+        })],
+      })));
+  }
+
   function renderMethod() {
     const machine = data.meta.machine;
     const cores = machine.performance_cores
@@ -502,6 +582,7 @@
   renderSpread();
   renderWarmup();
   renderCold();
+  renderImprovements();
   renderMethod();
   renderNumbers();
 })();

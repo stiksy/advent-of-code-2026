@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,12 @@ type part struct {
 }
 
 func main() {
+	// The searches make much short-lived memory. With a higher target, the
+	// garbage collector runs less often. An explicit GOGC value stays in effect.
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(400)
+	}
+
 	inputs := "inputs"
 	if len(os.Args) > 1 {
 		inputs = os.Args[1]

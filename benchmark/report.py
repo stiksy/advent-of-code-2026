@@ -6,6 +6,9 @@ Usage: python3 benchmark/report.py
 It reads benchmark/results/ (written by benchmark/run.py) and fills in
 benchmark/report_template.html with the data and with benchmark/report.js.
 The report is one file that has no external dependencies.
+
+If benchmark/baseline/ has the samples of an earlier run, the report also
+compares the two runs in its section "Performance improvements".
 """
 import json
 from math import exp, log, sqrt
@@ -13,6 +16,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RESULTS = HERE / "results"
+BASELINE = HERE / "baseline"
 
 # The order of the languages in tables and legends.
 DISPLAY_ORDER = ["java", "python", "cpp", "rust", "go"]
@@ -54,27 +58,14 @@ WORK = {
     "Day 11 part 1": ("Parses and runs 174 instructions",
                       "Java parses each line with a regular expression. The other implementations split the text."),
     "Day 11 part 2": ("Backward interval propagation, sort and merge",
-                      "Number types are different: BigInteger (Java), unlimited integers (Python), "
-                      "64-bit integers (C++, Rust, Go)."),
+                      "Number types are different: 64-bit integers, with BigInteger if a number is too large (Java), "
+                      "unlimited integers (Python), 64-bit integers (C++, Rust, Go)."),
     "Day 12 part 1": ("Dijkstra on many small graphs in hash maps", ""),
 }
 
 
 def main():
-    meta = json.loads((RESULTS / "meta.json").read_text())
-    known = {language["id"]: language for language in meta["languages"]}
-    languages = [known[language_id] for language_id in DISPLAY_ORDER if language_id in known]
-
-    labels, answers, samples = None, None, {}
-    for language in languages:
-        rows = [line.split("\t") for line in (RESULTS / f"{language['id']}.tsv").read_text().splitlines()]
-        if labels is None:
-            labels = [row[0] for row in rows]
-            answers = [row[1] for row in rows]
-        elif [row[0] for row in rows] != labels or [row[1] for row in rows] != answers:
-            raise SystemExit(f"error: {language['id']} has different parts or answers")
-        samples[language["id"]] = [[int(value) for value in row[2].split()] for row in rows]
-
+    meta, languages, labels, answers, samples = load(RESULTS)
     totals = {language_id: [sum(run) for run in zip(*parts)] for language_id, parts in samples.items()}
     data = {
         "meta": {
@@ -120,6 +111,7 @@ def main():
         },
     }
     data["partRatio"] = part_ratios(data["stats"])
+    data["baseline"] = baseline(labels, answers)
     data["findings"] = findings(data)
 
     template = (HERE / "report_template.html").read_text()
@@ -128,6 +120,46 @@ def main():
     report = template.replace("/*SCRIPT*/", script).replace("/*DATA*/", blob)
     (HERE / "report.html").write_text(report)
     print(f"wrote {HERE / 'report.html'}")
+
+
+def load(directory):
+    """Reads the metadata and the samples of one benchmark run."""
+    meta = json.loads((directory / "meta.json").read_text())
+    known = {language["id"]: language for language in meta["languages"]}
+    languages = [known[language_id] for language_id in DISPLAY_ORDER if language_id in known]
+
+    labels, answers, samples = None, None, {}
+    for language in languages:
+        rows = [line.split("\t") for line in (directory / f"{language['id']}.tsv").read_text().splitlines()]
+        if labels is None:
+            labels = [row[0] for row in rows]
+            answers = [row[1] for row in rows]
+        elif [row[0] for row in rows] != labels or [row[1] for row in rows] != answers:
+            raise SystemExit(f"error: {language['id']} has different parts or answers in {directory.name}/")
+        samples[language["id"]] = [[int(value) for value in row[2].split()] for row in rows]
+    return meta, languages, labels, answers, samples
+
+
+def baseline(labels, answers):
+    """Returns the statistics of the run in benchmark/baseline/, which used the code before the performance changes."""
+    if not (BASELINE / "meta.json").exists():
+        return None
+    meta, languages, old_labels, old_answers, samples = load(BASELINE)
+    if (old_labels, old_answers) != (labels, answers):
+        print("The baseline run has different parts or answers. The report does not compare the two runs.")
+        return None
+    return {
+        "generated": meta["generated"],
+        "iterations": meta["iterations"],
+        "versions": {language["id"]: language["version"] for language in languages},
+        "stats": {language_id: [summarize(values) for values in parts] for language_id, parts in samples.items()},
+        "totals": {language_id: summarize([sum(run) for run in zip(*parts)])
+                   for language_id, parts in samples.items()},
+        "startup": {
+            language["id"]: summarize([round(seconds * 1e9) for seconds in language["startup_seconds"]])
+            for language in languages
+        },
+    }
 
 
 def summarize(values):
@@ -190,6 +222,16 @@ def findings(data):
             f"The median suite run of {names[language_id]} takes {duration(totals[language_id]['median'])}. "
             f"That is {factor(ratio)} times the time of {names[fastest]}."
         )
+
+    previous = data["baseline"]
+    if previous:
+        changes = [
+            f"{100 * (totals[language_id]['median'] / previous['totals'][language_id]['median'] - 1):+.0f}% "
+            f"in {names[language_id]}"
+            for language_id in ranked if language_id in previous["totals"]
+        ]
+        lines.append(f"Compared with the previous run, the median suite time changed by {join(changes)}. "
+                     'The section "Performance improvements" lists the changes in the code.')
 
     wins = {language_id: 0 for language_id in ranked}
     for part in range(part_count):

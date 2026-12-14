@@ -1,6 +1,6 @@
 //! Day 5: Rhythmic Factory.
 
-use std::collections::HashSet;
+use crate::fast_hash::HashSet;
 
 use crate::text::to_int;
 
@@ -20,13 +20,13 @@ pub fn sum_reachable_four_digit_values(labels: &str) -> i64 {
 fn sum_reachable(labels: &str, max_presses: i64, max_value: i64) -> i64 {
     let buttons: Vec<Button> = labels.split_whitespace().map(parse_button).collect();
 
-    let mut frontier = HashSet::from([0]);
+    let mut frontier = HashSet::from_iter([0]);
     let mut seen = frontier.clone();
     let mut sum = 0;
 
     let mut presses = 0;
     while presses < max_presses && !frontier.is_empty() {
-        let mut next = HashSet::new();
+        let mut next = HashSet::default();
         for &value in &frontier {
             for button in &buttons {
                 let result = button(value);

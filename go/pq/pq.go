@@ -1,42 +1,57 @@
-// Package pq provides a small generic priority queue on top of container/heap.
+// Package pq provides a small generic priority queue.
+//
+// It uses the same sift steps as container/heap, but keeps the items in a
+// typed slice, so a push or a pop does not convert the item to an interface.
 package pq
-
-import "container/heap"
 
 // Queue gives its items in the order that the less function defines.
 type Queue[T any] struct {
-	items items[T]
+	items []T
+	less  func(a, b T) bool
 }
 
 func New[T any](less func(a, b T) bool) *Queue[T] {
-	return &Queue[T]{items[T]{less: less}}
+	return &Queue[T]{less: less}
 }
 
 func (q *Queue[T]) Len() int {
-	return q.items.Len()
+	return len(q.items)
 }
 
 func (q *Queue[T]) Push(value T) {
-	heap.Push(&q.items, value)
+	q.items = append(q.items, value)
+	child := len(q.items) - 1
+	for child > 0 {
+		parent := (child - 1) / 2
+		if !q.less(q.items[child], q.items[parent]) {
+			break
+		}
+		q.items[child], q.items[parent] = q.items[parent], q.items[child]
+		child = parent
+	}
 }
 
 func (q *Queue[T]) Pop() T {
-	return heap.Pop(&q.items).(T)
-}
-
-type items[T any] struct {
-	values []T
-	less   func(a, b T) bool
-}
-
-func (s *items[T]) Len() int           { return len(s.values) }
-func (s *items[T]) Less(i, j int) bool { return s.less(s.values[i], s.values[j]) }
-func (s *items[T]) Swap(i, j int)      { s.values[i], s.values[j] = s.values[j], s.values[i] }
-func (s *items[T]) Push(value any)     { s.values = append(s.values, value.(T)) }
-
-func (s *items[T]) Pop() any {
-	last := len(s.values) - 1
-	value := s.values[last]
-	s.values = s.values[:last]
-	return value
+	last := len(q.items) - 1
+	q.items[0], q.items[last] = q.items[last], q.items[0]
+	parent := 0
+	for {
+		child := 2*parent + 1
+		if child >= last {
+			break
+		}
+		if right := child + 1; right < last && q.less(q.items[right], q.items[child]) {
+			child = right
+		}
+		if !q.less(q.items[child], q.items[parent]) {
+			break
+		}
+		q.items[parent], q.items[child] = q.items[child], q.items[parent]
+		parent = child
+	}
+	top := q.items[last]
+	var zero T
+	q.items[last] = zero
+	q.items = q.items[:last]
+	return top
 }

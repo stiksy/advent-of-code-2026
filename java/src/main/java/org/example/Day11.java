@@ -23,6 +23,9 @@ public class Day11 {
     private record Range(BigInteger first, BigInteger last) {
     }
 
+    private record LongRange(long first, long last) {
+    }
+
     public long locationId(List<String> program, long item) {
         long acc = item;
         for (String line : program) {
@@ -37,6 +40,72 @@ public class Day11 {
     }
 
     public BigInteger countMatchingLocations(List<String> program, long item) {
+        try {
+            return BigInteger.valueOf(countWithLongs(program, item));
+        } catch (ArithmeticException tooLarge) {
+            // A location does not fit in 64 bits. BigInteger is slower, but it has no size limit.
+            return countWithBigIntegers(program, item);
+        }
+    }
+
+    // Does the same steps as countWithBigIntegers. Each operation that can overflow throws ArithmeticException.
+    private long countWithLongs(List<String> program, long item) {
+        List<LongRange> ranges = List.of(new LongRange(item, item));
+        for (String line : program.reversed()) {
+            Instruction instruction = parse(line);
+            long value = instruction.value();
+            long threshold = instruction.threshold();
+            List<LongRange> predecessors = new ArrayList<>();
+
+            for (LongRange range : ranges) {
+                long first = instruction.adds()
+                        ? Math.subtractExact(range.first(), value) : Math.subtractExact(value, range.last());
+                long last = instruction.adds()
+                        ? Math.subtractExact(range.last(), value) : Math.subtractExact(value, range.first());
+
+                switch (instruction.comparison()) {
+                    case '<' -> {
+                        addLongRange(predecessors, first, Math.min(last, Math.subtractExact(threshold, 1)));
+                        addLongRange(predecessors, Math.max(range.first(), threshold), range.last());
+                    }
+                    case '>' -> {
+                        addLongRange(predecessors, Math.max(first, Math.addExact(threshold, 1)), last);
+                        addLongRange(predecessors, range.first(), Math.min(range.last(), threshold));
+                    }
+                    default -> addLongRange(predecessors, first, last);
+                }
+            }
+            ranges = mergeLongRanges(predecessors);
+        }
+
+        long count = 0;
+        for (LongRange range : ranges) {
+            count = Math.addExact(count, Math.addExact(Math.subtractExact(range.last(), range.first()), 1));
+        }
+        return count;
+    }
+
+    private void addLongRange(List<LongRange> ranges, long first, long last) {
+        if (first <= last) {
+            ranges.add(new LongRange(first, last));
+        }
+    }
+
+    private List<LongRange> mergeLongRanges(List<LongRange> ranges) {
+        ranges.sort(Comparator.comparingLong(LongRange::first));
+        List<LongRange> merged = new ArrayList<>();
+        for (LongRange range : ranges) {
+            if (merged.isEmpty() || range.first() > Math.addExact(merged.getLast().last(), 1)) {
+                merged.add(range);
+            } else {
+                LongRange previous = merged.getLast();
+                merged.set(merged.size() - 1, new LongRange(previous.first(), Math.max(previous.last(), range.last())));
+            }
+        }
+        return merged;
+    }
+
+    private BigInteger countWithBigIntegers(List<String> program, long item) {
         BigInteger target = BigInteger.valueOf(item);
         List<Range> ranges = List.of(new Range(target, target));
         for (String line : program.reversed()) {

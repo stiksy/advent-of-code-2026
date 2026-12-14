@@ -1,7 +1,8 @@
 //! Day 12: Unfathomable Workshop.
 
+use crate::fast_hash::{HashMap, HashSet};
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap, HashSet};
+use std::collections::BinaryHeap;
 
 type Position = (i64, i64);
 type Link = (Position, Position, i64);
@@ -21,7 +22,7 @@ pub fn minimum_steps(schematic: &[String], expansions: usize) -> i64 {
     let start = rooms.get(&b'T').expect("Expected room T");
     let rooms_per_side = start.template.len() as i64;
     let mut width = start.floor.len() as i64;
-    let mut summaries: HashMap<u8, Doors> = HashMap::new();
+    let mut summaries: HashMap<u8, Doors> = HashMap::default();
     for (&name, room) in &rooms {
         assert!(
             room.floor.len() == start.floor.len() && room.template.len() == start.template.len(),
@@ -107,7 +108,7 @@ fn read_rooms(schematic: &[String]) -> HashMap<u8, Room<'_>> {
         .filter(|line| !line.trim().is_empty())
         .collect();
 
-    let mut rooms = HashMap::new();
+    let mut rooms = HashMap::default();
     let mut index = 0;
     while index < lines.len() {
         let name = lines[index]
@@ -186,7 +187,7 @@ impl Graph {
             openings: Vec::new(),
             links: Vec::new(),
         };
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         for &start in &boundary {
             if seen.contains(&start) {
                 continue;
@@ -221,7 +222,7 @@ impl Graph {
     }
 
     fn distances_from(&self, start: Position) -> HashMap<Position, i64> {
-        let mut distances = HashMap::from([(start, 0)]);
+        let mut distances = HashMap::from_iter([(start, 0)]);
         let mut queue = BinaryHeap::from([Reverse((0, start))]);
         while let Some(Reverse((steps, position))) = queue.pop() {
             if steps != distances[&position] {

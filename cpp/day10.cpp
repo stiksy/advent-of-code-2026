@@ -5,6 +5,7 @@
 #include <array>
 #include <deque>
 #include <limits>
+#include <memory_resource>
 #include <queue>
 #include <span>
 #include <stdexcept>
@@ -23,14 +24,17 @@ struct Region {
     std::vector<int> shelter_distances;
 };
 
+// The search keeps the robot positions in memory from an arena.
+using SearchPositions = std::pmr::vector<int>;
+
 struct SearchStep {
-    Positions positions;
+    SearchPositions positions;
     int commands;
     int estimate;
 };
 
-struct PositionsHash {
-    std::size_t operator()(const Positions& positions) const {
+struct SearchPositionsHash {
+    std::size_t operator()(const SearchPositions& positions) const {
         std::size_t hash = 0;
         for (int position : positions) {
             hash = hash * 31 + static_cast<std::size_t>(position);
@@ -140,7 +144,8 @@ std::int64_t region_product(const Lines& map, Solve solve) {
     return product;
 }
 
-int remaining_moves(const Region& region, const Positions& positions) {
+template <typename Cells>
+int remaining_moves(const Region& region, const Cells& positions) {
     // Each broadcast can bring a robot at most one step closer to its nearest shelter.
     int farthest = 0;
     for (int position : positions) {
@@ -150,18 +155,23 @@ int remaining_moves(const Region& region, const Positions& positions) {
 }
 
 int minimum_broadcasts(const Region& region) {
-    // The queue gives the lowest estimate first, then the most commands sent.
+    // All memory of the search comes from this arena and is released at once at the end.
+    std::pmr::monotonic_buffer_resource arena;
+    // The heap gives the lowest estimate first, then the most commands sent.
     auto later = [](const SearchStep& a, const SearchStep& b) {
         return a.estimate != b.estimate ? a.estimate > b.estimate : a.commands < b.commands;
     };
-    std::priority_queue<SearchStep, std::vector<SearchStep>, decltype(later)> queue(later);
-    std::unordered_map<Positions, int, PositionsHash> best;
-    queue.push({region.starts, 0, remaining_moves(region, region.starts)});
-    best[region.starts] = 0;
+    std::pmr::vector<SearchStep> queue(&arena);
+    std::pmr::unordered_map<SearchPositions, int, SearchPositionsHash> best(&arena);
+    SearchPositions starts(region.starts.begin(), region.starts.end(), &arena);
+    best.try_emplace(starts, 0);
+    int first_estimate = remaining_moves(region, starts);
+    queue.push_back({std::move(starts), 0, first_estimate});
 
     while (!queue.empty()) {
-        SearchStep step = queue.top();
-        queue.pop();
+        std::pop_heap(queue.begin(), queue.end(), later);
+        SearchStep step = std::move(queue.back());
+        queue.pop_back();
         if (step.commands != best.at(step.positions)) {
             continue;
         }
@@ -171,7 +181,7 @@ int minimum_broadcasts(const Region& region) {
 
         int commands = step.commands + 1;
         for (int direction = 0; direction < 4; ++direction) {
-            Positions next;
+            SearchPositions next(&arena);
             next.reserve(step.positions.size());
             for (int position : step.positions) {
                 next.push_back(region.moves[position][direction]);
@@ -180,7 +190,8 @@ int minimum_broadcasts(const Region& region) {
             if (commands < known->second) {
                 known->second = commands;
                 int estimate = commands + remaining_moves(region, next);
-                queue.push({std::move(next), commands, estimate});
+                queue.push_back({std::move(next), commands, estimate});
+                std::push_heap(queue.begin(), queue.end(), later);
             }
         }
     }
