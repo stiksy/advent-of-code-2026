@@ -1,0 +1,8 @@
+.gradle/
+build/
+.idea/
+out/
+.DS_Store
+__pycache__/
+/rust/target/
+/inputs/day*.txt

@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Advent of Code 2026 - language benchmark</title>
+<style>
+:root {
+  --bg: #ffffff; --panel: #f5f6f8; --text: #1c1e21; --muted: #5f6672; --line: #d9dde3; --accent: #0b5fff;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #14161a; --panel: #1d2026; --text: #e6e8eb; --muted: #9aa3b0; --line: #343a44; --accent: #6ea8ff; }
+}
+* { box-sizing: border-box; }
+html { scroll-padding-top: 52px; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+nav {
+  position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline;
+  padding: 9px 20px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 13px;
+}
+nav a { color: var(--accent); text-decoration: none; }
+nav a:hover { text-decoration: underline; }
+main { max-width: 1180px; margin: 0 auto; padding: 26px 20px 90px; }
+h1 { font-size: 28px; line-height: 1.25; margin: 0 0 4px; }
+h2 { font-size: 21px; margin: 46px 0 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3 { font-size: 16px; margin: 22px 0 6px; }
+p, li { max-width: 80ch; }
+p { margin: 8px 0; }
+li { margin: 5px 0; }
+a { color: var(--accent); }
+code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--panel); padding: 1px 5px; border-radius: 4px; }
+.muted { color: var(--muted); }
+#error { background: #b3261e; color: #fff; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+.card { background: var(--panel); border-radius: 10px; padding: 13px 16px 14px; border-top: 4px solid var(--c); }
+.card .name { font-weight: 600; }
+.card .value { font-size: 25px; font-weight: 650; font-variant-numeric: tabular-nums; margin: 2px 0; }
+.card .muted { font-size: 13px; }
+
+.scroll { overflow-x: auto; margin: 10px 0; }
+table { border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { padding: 5px 11px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 600; color: var(--muted); vertical-align: bottom; }
+th:first-child, td:first-child, td.text, th.text { text-align: left; }
+td.wrap { white-space: normal; min-width: 230px; max-width: 330px; }
+td small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.2; }
+td.best { font-weight: 700; }
+tr.day-start td { border-top: 2px solid var(--line); }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+
+.controls { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 12px 0; }
+button.option, select {
+  font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg); color: var(--text);
+}
+button.option.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0; font-size: 13px; }
+
+svg { display: block; width: 100%; height: auto; }
+svg text { fill: var(--text); font-size: 12px; }
+svg text.axis { fill: var(--muted); font-size: 11px; }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+svg .zero { stroke: var(--muted); stroke-width: 1.5; }
+.grid-charts { display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 12px; margin: 12px 0; }
+.mini { background: var(--panel); border-radius: 10px; padding: 10px 12px 6px; }
+.mini-title { font-weight: 600; font-size: 13.5px; }
+.mini-title span { font-weight: 400; }
+details { margin: 12px 0; }
+summary { cursor: pointer; color: var(--accent); }
+</style>
+</head>
+<body>
+<nav>
+  <strong>AoC 2026 benchmark</strong>
+  <a href="#summary">Summary</a>
+  <a href="#suite">Full suite</a>
+  <a href="#parts">Part by part</a>
+  <a href="#java">Compared with Java</a>
+  <a href="#spread">Spread</a>
+  <a href="#warmup">Warm-up</a>
+  <a href="#cold">Cold start</a>
+  <a href="#method">Method</a>
+  <a href="#limits">Limits</a>
+  <a href="#numbers">All numbers</a>
+</nav>
+<main>
+<div id="error" hidden></div>
+<script>
+window.addEventListener("error", function (event) {
+  var banner = document.getElementById("error");
+  banner.hidden = false;
+  banner.textContent = "The report did not load correctly: " + event.message;
+});
+</script>
+
+<h1>Advent of Code 2026: five languages, the same solutions</h1>
+<p class="muted" id="subtitle"></p>
+<p>This report compares five implementations of the same Advent of Code 2026 solutions: Java, Python, C++, Rust, and Go.
+Each language solved the full suite of <span data-fill="parts"></span> parts <span data-fill="iterations"></span> times in one process.
+The report shows how long each part takes in each language.</p>
+<p>All times are wall-clock times. A lower time is better. The charts and tables use the median time.
+In the part table, you can select a different metric.</p>
+
+<h2 id="summary">Summary</h2>
+<div class="cards" id="cards"></div>
+<p>The main results are:</p>
+<ul id="findings"></ul>
+
+<h2 id="suite">Full suite</h2>
+<p>The suite time is the sum of the times of all parts in one suite run. The bars show the median suite time.</p>
+<div id="suite-chart"></div>
+<div class="scroll"><table id="suite-table"></table></div>
+<p class="muted">"First run" is the first suite run in the process. The other columns use all suite runs.
+"Part ratio" is the geometric mean, for all parts, of the ratio between the median of the language and the lowest median in that part.
+A part ratio of 1.00 means that the language is the fastest in each part.</p>
+
+<h3 id="shares">Where the time goes</h3>
+<p>Each bar divides the sum of the median part times of one language into the parts.
+The parts are in order, from Day 1 part 1 on the left to Day 12 part 1 on the right.
+Part 1 of each day has the darker color. Hold the pointer on a segment to read its time.</p>
+<div id="shares-chart"></div>
+<div class="legend" id="shares-legend"></div>
+
+<h2 id="parts">Part by part</h2>
+<p>Each row is one part. Each cell shows the time of one language and its ratio to the fastest language in that row.
+A green cell is near the fastest time. A red cell is far from the fastest time.</p>
+<div class="controls" id="metric-controls"><span class="muted">Metric:</span></div>
+<div class="scroll"><table id="parts-table"></table></div>
+<p class="muted">A dagger (†) shows that the implementations of that part are not fully equal.
+Hold the pointer on the dagger to read the difference. The <a href="#limits">Limits</a> section gives the details.</p>
+
+<h2 id="java">Compared with Java</h2>
+<p>Java is the original implementation. Each dot compares the median time of one language with the median time of Java, for one part.
+A dot to the right of the line is faster than Java. A dot to the left is slower. The scale is logarithmic.</p>
+<div class="legend" id="java-legend"></div>
+<div id="java-chart"></div>
+
+<h2 id="spread">Spread of the samples</h2>
+<p>Each small chart shows one part. The thin line goes from the minimum to the 99th percentile.
+The box goes from the 25th percentile to the 75th percentile. The thick mark is the median. The scale is logarithmic.</p>
+<div class="grid-charts" id="spread-charts"></div>
+
+<h2 id="warmup">Warm-up</h2>
+<p>This chart shows the time of each suite run, in the order of the runs.
+A runtime with a JIT compiler becomes faster after the first runs. The time scale is logarithmic.</p>
+<div class="controls">
+  <label for="warmup-series" class="muted">Show:</label>
+  <select id="warmup-series"></select>
+  <span id="warmup-range" class="controls"></span>
+</div>
+<div class="legend" id="warmup-legend"></div>
+<div id="warmup-chart"></div>
+
+<h2 id="cold">Cold start</h2>
+<p>The benchmark does not include the start of the process.
+For this section, each program ran <span data-fill="startupRuns"></span> times as a new process that solves the suite one time.
+This time includes the start of the process, the reads of the input files, and one suite run.</p>
+<div id="cold-chart"></div>
+<div class="scroll"><table id="cold-table"></table></div>
+
+<h2 id="method">Method</h2>
+<h3>What the benchmark measures</h3>
+<p>One suite run solves all parts one time, from Day 1 part 1 to Day 12 part 1. Day 12 has only one part that needs code.</p>
+<p>Each program reads the 12 input files before the first suite run.
+For each part, the program reads the clock, calls the solver, changes the answer into text, and reads the clock again.
+The difference between the two clock values is one sample.
+The sample includes the time to parse the input lines, because each solver parses its own input.</p>
+<p>Each language did <span data-fill="iterations"></span> suite runs in one process.
+Thus each part has <span data-fill="iterations"></span> samples in each language.
+The languages ran one after the other. No two languages ran at the same time.</p>
+<p>Each program uses the monotonic clock of the standard library of its language.
+<span id="clock-step" hidden>On this machine, the clock moves in steps of approximately 42 ns.
+For the shortest parts, one step is a visible fraction of the sample.</span></p>
+
+<h3>Statistics</h3>
+<p>The minimum, the maximum, the mean, the median, the percentiles, and the standard deviation use all samples of one part in one language.
+The percentiles use linear interpolation between the two nearest samples.</p>
+
+<h3>Environment</h3>
+<p>The load average is the 1-minute load average of the operating system. It shows how busy the machine was with all programs.</p>
+<div class="scroll"><table id="machine-table"></table></div>
+<div class="scroll"><table id="language-table"></table></div>
+
+<h3>Answers</h3>
+<p>All languages give the same answer for each part.
+Each program also made sure that its answers stayed the same in every suite run.</p>
+<div class="scroll"><table id="answers-table"></table></div>
+
+<h2 id="limits">Limits of the comparison</h2>
+<p>These points limit the comparison:</p>
+<ul>
+  <li><strong>Same algorithms, different details.</strong> The Python, C++, Rust, and Go implementations use the same algorithms as the Java implementation.
+  Each implementation uses the usual data types and library functions of its language.</li>
+  <li><strong>Number types in Day 7.</strong> Java uses <code>BigDecimal</code>. Python uses <code>Fraction</code> and integers without a size limit.
+  C++, Rust, and Go use 64-bit floats in part 1 and 64-bit integers in part 2.</li>
+  <li><strong>One more step in Day 7 part 2.</strong> C++, Rust, and Go divide the two row factors by their greatest common divisor.
+  This step keeps the numbers in 64 bits. Java and Python do not do this step.</li>
+  <li><strong>Number types in Day 11 part 2.</strong> Java uses <code>BigInteger</code>.
+  C++, Rust, and Go use 64-bit integers, which are sufficient for this input. Python integers have no size limit.</li>
+  <li><strong>Parsing.</strong> Java reads the Day 5, Day 11, and Day 12 inputs with regular expressions.
+  The other implementations split the text with plain string functions. Day 11 part 1 is mostly parsing.</li>
+  <li><strong>Search states in Day 10 part 2.</strong> Each language keeps the robot positions in a different type:
+  <code>List&lt;Integer&gt;</code> (Java), a tuple (Python), <code>std::vector&lt;int&gt;</code> (C++), <code>Vec&lt;u32&gt;</code> (Rust), and a byte string (Go).</li>
+  <li><strong>Hash tables.</strong> Each language uses the hash table of its standard library.
+  These hash tables have different designs and different hash functions.
+  For example, the Rust hash table uses SipHash. The C++ implementation uses short multiply-and-add functions for its own key types.</li>
+  <li><strong>Order of the work.</strong> The iteration order of a hash table is different in each language.
+  In some parts, this changes the order of the work. It does not change the answer.</li>
+  <li><strong>No tuning.</strong> The code is simple. Tuned code can give different results in each language.</li>
+  <li><strong>One machine and one input.</strong> The results apply to this machine and to this puzzle input.
+  Other programs were open on the machine during the benchmark.</li>
+</ul>
+
+<h2 id="numbers">All numbers</h2>
+<p>This table has the statistics of each part in each language.
+"CV" is the standard deviation divided by the mean.</p>
+<div class="controls"><button class="option" id="download">Download the table as CSV</button></div>
+<details>
+  <summary>Show the table</summary>
+  <div class="scroll"><table id="numbers-table"></table></div>
+</details>
+</main>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>
+/*SCRIPT*/
+</script>
+</body>
+</html>
